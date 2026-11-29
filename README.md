@@ -1,7 +1,7 @@
 # Fr1nge's Dotfiles
 
 Personal system and home configuration managed with a Nix flake. The repository
-contains one NixOS host, two standalone Home Manager profiles, one nix-darwin
+contains two NixOS hosts, two standalone Home Manager profiles, one nix-darwin
 host, and the application configuration they share.
 
 This is a personal configuration rather than a generic installer. Usernames,
@@ -13,6 +13,7 @@ reviewed before activating it on another machine.
 | Host | Flake output | Platform | Purpose |
 | --- | --- | --- | --- |
 | `ursa` | `nixosConfigurations.ursa` | `x86_64-linux` | NixOS desktop with Hyprland and impermanence |
+| `fornax` | `nixosConfigurations.fornax` | `x86_64-linux` | Headless NixOS server with Docker, Incus, libvirt, and impermanence |
 | `ara` | `homeConfigurations.ara` | `x86_64-linux` | Standalone Home Manager desktop profile |
 | `lyra` | `homeConfigurations.lyra` | `x86_64-linux` | Standalone Home Manager headless development profile |
 | `vela` | `darwinConfigurations.vela` | `aarch64-darwin` | nix-darwin macOS profile |
@@ -105,6 +106,9 @@ Activate the appropriate host:
 # NixOS desktop
 nh os switch ./nix#ursa
 
+# Headless NixOS server
+nh os switch ./nix#fornax
+
 # Standalone Home Manager profiles
 home-manager switch --flake ./nix#ara
 home-manager switch --flake ./nix#lyra
@@ -113,8 +117,14 @@ home-manager switch --flake ./nix#lyra
 darwin-rebuild switch --flake ./nix#vela
 ```
 
-`ursa` contains machine-specific LUKS, Btrfs, impermanence, and hardware
-configuration. Do not activate it unchanged on different hardware.
+`ursa` and `fornax` contain machine-specific LUKS, Btrfs, impermanence, and
+hardware configuration. Do not activate them unchanged on different hardware.
+
+After a reboot, `fornax` waits in the initrd for the LUKS passphrases. Run
+`ssh -p 2222 root@192.168.1.10` and type them at the prompts. The initrd SSH
+host key must exist at `/persist/secrets/initrd/ssh_host_ed25519_key` before
+the first `nh os boot`/`switch`. Docker, Incus, and libvirt keep their state in
+the `docker`, `incus`, and `libvirt` subvolumes of the `kryptnix` disk.
 
 Machine-local script settings and secrets can be added to
 `~/.config/config.env.local`; the generated `~/.config/config.env` sources it

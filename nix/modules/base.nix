@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ lib, pkgs, ... }:
 
 {
   time.timeZone = "Europe/Amsterdam";
@@ -33,6 +33,26 @@
   services.openssh = {
     enable = true;
     settings.PasswordAuthentication = false;
+  };
+
+  services.tailscale.enable = true;
+
+  networking.wg-quick.interfaces.moonrise = {
+    autostart = false;
+    configFile = "/persist/wireguard/moonrise.conf";
+  };
+
+  # Run prebuilt generic-Linux binaries (e.g. ~/Downloads/tern/tern).
+  # ponytail: libs cover tern; add more when another binary reports a missing .so.
+  programs.nix-ld = {
+    enable = true;
+    libraries = with pkgs; [
+      stdenv.cc.cc.lib
+      wayland
+      libxkbcommon
+      libGL
+      vulkan-loader
+    ];
   };
 
   security.sudo.wheelNeedsPassword = true;

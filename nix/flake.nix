@@ -103,7 +103,7 @@
         ];
       };
 
-      nixosConfigurations.crux = nixpkgs.lib.nixosSystem {
+      nixosConfigurations.fornax = nixpkgs.lib.nixosSystem {
         system = linuxSystem;
         specialArgs = {
           inherit inputs;
@@ -123,7 +123,7 @@
           home-manager.nixosModules.home-manager
           impermanence.nixosModules.impermanence
           inputs.nix-index-database.nixosModules.nix-index
-          ./hosts/crux.nix
+          ./hosts/fornax.nix
         ];
       };
 
