@@ -1,0 +1,63 @@
+add_newline = true
+format = "$directory$character"
+right_format = "$git_branch$git_commit$git_status$cmd_duration$python$username$hostname"
+
+[character]
+success_symbol = "[λ](#FF6AC1)"
+error_symbol = "[λ](#FF5C57)"
+vimcmd_symbol = "[❮λ❯](#FF6AC1)"
+vimcmd_visual_symbol = "[❮λ❯](#FF6AC1)"
+vimcmd_replace_one_symbol = "[❮λ❯](#FF6AC1)"
+vimcmd_replace_symbol = "[❮λ❯](#FF6AC1)"
+
+[directory]
+style = "#57C7FF"
+truncation_length = 0
+truncate_to_repo = false
+
+[git_branch]
+symbol = ""
+style = "255"
+format = "[$symbol$branch]($style) "
+truncation_length = 32
+truncation_symbol = "…"
+
+[git_commit]
+commit_hash_length = 8
+only_detached = true
+tag_disabled = true
+style = "255"
+format = "[@$hash]($style) "
+
+[git_status]
+style = "#F3F99D"
+ahead = "⇡${count}"
+behind = "⇣${count}"
+diverged = "⇣${behind_count}⇡${ahead_count}"
+conflicted = " ~${count}"
+untracked = " ?${count}"
+stashed = " *${count}"
+modified = " !${count}"
+staged = " +${count}"
+format = "([$all_status$ahead_behind]($style) )"
+
+[cmd_duration]
+min_time = 5_000
+show_milliseconds = false
+style = "#F3F99D"
+format = "[$duration]($style) "
+
+[python]
+style = "242"
+format = "[$virtualenv]($style) "
+
+[username]
+show_always = false
+style_user = "242"
+style_root = "#F1F1F0"
+format = "[$user]($style)"
+
+[hostname]
+ssh_only = true
+style = "242"
+format = "[@$hostname]($style) "

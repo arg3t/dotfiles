@@ -1,0 +1,3 @@
+[data-role='arc.tk.row'] { align-items: center; gap: 6px; padding: 0 6px; border-radius: 7px; }
+[data-role='arc.tk.row']:hover { background: color-mix(in srgb, var(--t1) 6%, transparent); }
+[data-role='arc.tk.source'] { padding: 4px 6px 2px; font-size: 0.78em; color: var(--t3); text-transform: uppercase; letter-spacing: 0.05em; }

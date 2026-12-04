@@ -30,8 +30,6 @@ typeset -f _zt_mark >/dev/null && _zt_mark pre_greet
 [[ -z ${ZSH_EXECUTION_STRING:-} ]] && fortune -a | cowsay | lolcrab
 typeset -f _zt_mark >/dev/null && _zt_mark post_greet
 
-# powerlevel10k configuration (theme itself is loaded as an HM plugin)
-source ${ZDOTDIR}/p10k.zsh
 
 setopt autocd
 
@@ -167,5 +165,25 @@ if (( ${+terminfo[smkx]} && ${+terminfo[rmkx]} )); then
 	function _disable_mouse_report { printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l' }
 	add-zle-hook-widget -Uz zle-line-init _disable_mouse_report
 fi
+
+# Keep completed commands compact, like the former p10k transient prompt.
+typeset -g _starship_full_prompt=$PROMPT
+typeset -g _starship_full_rprompt=$RPROMPT
+
+function starship_transient_prompt {
+	PROMPT='%(?.%F{#FF6AC1}λ%f .%F{#FF5C57}λ%f )'
+	RPROMPT=
+	zle reset-prompt
+}
+
+function starship_restore_prompt {
+	PROMPT=$_starship_full_prompt
+	RPROMPT=$_starship_full_rprompt
+}
+
+autoload -Uz add-zle-hook-widget
+add-zle-hook-widget -Uz zle-line-finish starship_transient_prompt
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd starship_restore_prompt
 
 typeset -f _zt_mark >/dev/null && _zt_mark post_rc

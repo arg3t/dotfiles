@@ -1,0 +1,8 @@
+schema  = 1
+id      = "jjharness"
+name    = "JJ Harness"
+version = "0.1.0"
+description = "Throwaway test harness for the arclets jj section."
+icon    = "git-branch"
+window  = "window.luau"
+styles  = ["styles/jj.css"]

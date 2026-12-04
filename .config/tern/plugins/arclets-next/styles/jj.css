@@ -1,0 +1,295 @@
+/* jj section: change tree drawn with CSS shapes.
+   All classes use the arc-jj- prefix and are scoped under [data-role='arc.jj']
+   to avoid collisions with other plugins in the window-global stylesheet.
+   Graph geometry: each cell is 12px wide (two per lane); shapes are 2px lines,
+   8px-radius elbows, and 12px ring/diamond/filled nodes. */
+
+/* ── Graph container ──────────────────────────────────────────────────────── */
+
+[data-role='arc.jj'] .arc-jj-graph {
+	display: flex;
+	flex-direction: column;
+	padding: 4px 0;
+}
+
+/* ── Change rows ──────────────────────────────────────────────────────────── */
+
+[data-role='arc.jj'] .arc-jj-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 30px;
+	padding: 0 10px 0 6px;
+	border-radius: 7px;
+}
+
+[data-role='arc.jj'] .arc-jj-row.arc-jj-thin {
+	height: 16px;
+}
+
+/* Rows with actions get hover highlight; selected row gets the pick mark tint. */
+[data-role='arc.jj'] .arc-jj-row[data-role='arc.jj.row']:hover {
+	background: var(--l1);
+}
+
+[data-role='arc.jj'] .arc-jj-row[data-mark='pick'] {
+	background: var(--l2);
+}
+
+[data-role='arc.jj'] .arc-jj-row[data-mark='drop'] {
+	background: color-mix(in srgb, var(--ok) 12%, transparent);
+}
+
+/* Immutable (frozen) change: dim description. */
+[data-role='arc.jj'] .arc-jj-frozen > .sf-text {
+	color: var(--t3);
+}
+
+[data-role='arc.jj'] .arc-jj-row > .sf-text {
+	min-width: 0;
+}
+
+/* ── Inline file list ─────────────────────────────────────────────────────── */
+
+[data-role='arc.jj'] .arc-jj-files {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	padding: 2px 6px 4px 26px;
+}
+
+[data-role='arc.jj'] .arc-jj-files .sf-text {
+	cursor: pointer;
+	padding: 2px 6px;
+	border-radius: 5px;
+	font-size: 12px;
+}
+
+[data-role='arc.jj'] .arc-jj-files .sf-text:hover {
+	background: var(--l1);
+}
+
+/* ── Graph glyph container ────────────────────────────────────────────────── */
+
+[data-role='arc.jj'] .arc-jj-g {
+	position: relative;
+	align-self: stretch;
+	flex: none;
+}
+
+[data-role='arc.jj'] .arc-jj-c {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 12px;
+}
+
+/* ── Shape base ───────────────────────────────────────────────────────────── */
+
+[data-role='arc.jj'] .arc-jj-s {
+	position: absolute;
+	box-sizing: border-box;
+	border: 0 solid var(--k);
+}
+
+/* ── Vertical lines ───────────────────────────────────────────────────────── */
+
+[data-role='arc.jj'] .arc-jj-v,
+[data-role='arc.jj'] .arc-jj-vu,
+[data-role='arc.jj'] .arc-jj-vd {
+	left: 5px;
+	width: 2px;
+	background: var(--k);
+}
+
+[data-role='arc.jj'] .arc-jj-v  { top: 0;   bottom: 0; }
+[data-role='arc.jj'] .arc-jj-vu { top: 0;   bottom: 50%; }
+[data-role='arc.jj'] .arc-jj-vd { top: 50%; bottom: 0; }
+
+/* ── Horizontal lines ─────────────────────────────────────────────────────── */
+
+[data-role='arc.jj'] .arc-jj-h,
+[data-role='arc.jj'] .arc-jj-hl,
+[data-role='arc.jj'] .arc-jj-hr {
+	top: calc(50% - 1px);
+	height: 2px;
+	background: var(--k);
+}
+
+[data-role='arc.jj'] .arc-jj-h  { left: 0;   right: 0; }
+[data-role='arc.jj'] .arc-jj-hl { left: 0;   right: 5px; }
+[data-role='arc.jj'] .arc-jj-hr { left: 5px; right: 0; }
+
+/* ── Elbows (rounded corners) ─────────────────────────────────────────────── */
+/* Each elbow draws one horizontal run plus a 90° corner as a box with two
+   borders and a rounded corner. The box lives in the run's leftmost cell and
+   is as wide as the run (arc-jj-wN); borders align with the 2px lane lines
+   at x 5–7. */
+
+/* ╮ run comes from the left and turns down */
+[data-role='arc.jj'] .arc-jj-cld {
+	left: 7px;
+	top: calc(50% - 1px);
+	bottom: 0;
+	border-top-width: 2px;
+	border-right-width: 2px;
+	border-top-right-radius: 8px;
+}
+
+/* ╭ run comes from the right and turns down */
+[data-role='arc.jj'] .arc-jj-crd {
+	left: 5px;
+	top: calc(50% - 1px);
+	bottom: 0;
+	border-top-width: 2px;
+	border-left-width: 2px;
+	border-top-left-radius: 8px;
+}
+
+/* ╯ lane comes from above and turns left */
+[data-role='arc.jj'] .arc-jj-cul {
+	left: 7px;
+	top: 0;
+	bottom: calc(50% - 1px);
+	border-bottom-width: 2px;
+	border-right-width: 2px;
+	border-bottom-right-radius: 8px;
+}
+
+/* ╰ lane comes from above and turns right */
+[data-role='arc.jj'] .arc-jj-cur {
+	left: 5px;
+	top: 0;
+	bottom: calc(50% - 1px);
+	border-bottom-width: 2px;
+	border-left-width: 2px;
+	border-bottom-left-radius: 8px;
+}
+
+/* ~ elided ancestors: dashed half-line */
+[data-role='arc.jj'] .arc-jj-el {
+	left: 5px;
+	top: 0;
+	height: 50%;
+	border-left-width: 2px;
+	border-left-style: dashed;
+}
+
+/* ── Nodes ────────────────────────────────────────────────────────────────── */
+/* Ring node: a hollow circle centred on the cell midpoint. */
+
+[data-role='arc.jj'] .arc-jj-dot {
+	left: 6px;
+	top: 50%;
+	width: 12px;
+	height: 12px;
+	transform: translate(-50%, -50%);
+	border-width: 2px;
+	border-radius: 50%;
+	background: var(--panel);
+	z-index: 1;
+}
+
+/* @ working-copy: filled accent circle with halo. */
+[data-role='arc.jj'] .arc-jj-dot.arc-jj-wc {
+	--k: var(--sf-c-accent);
+	background: var(--k);
+	box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--k);
+}
+
+/* Immutable: small rotated square (diamond). */
+[data-role='arc.jj'] .arc-jj-dot.arc-jj-imm {
+	width: 10px;
+	height: 10px;
+	border-radius: 2px;
+	background: var(--k);
+	transform: translate(-50%, -50%) rotate(45deg);
+}
+
+/* Conflict: red filled ring. */
+[data-role='arc.jj'] .arc-jj-dot.arc-jj-conf {
+	--k: var(--bad);
+	background: var(--bad);
+}
+
+/* ── Lane palette ─────────────────────────────────────────────────────────── */
+/* Eight colours cycling through theme variables; used by all shapes in a lane. */
+
+[data-role='arc.jj'] .arc-jj-k0 { --k: var(--t3); }
+[data-role='arc.jj'] .arc-jj-k1 { --k: var(--sf-c-link); }
+[data-role='arc.jj'] .arc-jj-k2 { --k: var(--ok); }
+[data-role='arc.jj'] .arc-jj-k3 { --k: var(--live); }
+[data-role='arc.jj'] .arc-jj-k4 { --k: var(--bad); }
+[data-role='arc.jj'] .arc-jj-k5 { --k: var(--sf-c-info); }
+[data-role='arc.jj'] .arc-jj-k6 { --k: var(--sf-c-num); }
+[data-role='arc.jj'] .arc-jj-k7 { --k: var(--sf-c-accent); }
+
+/* ── Cell x-positions (0–31) ──────────────────────────────────────────────── */
+
+[data-role='arc.jj'] .arc-jj-x0  { left: 0px;   }
+[data-role='arc.jj'] .arc-jj-x1  { left: 12px;  }
+[data-role='arc.jj'] .arc-jj-x2  { left: 24px;  }
+[data-role='arc.jj'] .arc-jj-x3  { left: 36px;  }
+[data-role='arc.jj'] .arc-jj-x4  { left: 48px;  }
+[data-role='arc.jj'] .arc-jj-x5  { left: 60px;  }
+[data-role='arc.jj'] .arc-jj-x6  { left: 72px;  }
+[data-role='arc.jj'] .arc-jj-x7  { left: 84px;  }
+[data-role='arc.jj'] .arc-jj-x8  { left: 96px;  }
+[data-role='arc.jj'] .arc-jj-x9  { left: 108px; }
+[data-role='arc.jj'] .arc-jj-x10 { left: 120px; }
+[data-role='arc.jj'] .arc-jj-x11 { left: 132px; }
+[data-role='arc.jj'] .arc-jj-x12 { left: 144px; }
+[data-role='arc.jj'] .arc-jj-x13 { left: 156px; }
+[data-role='arc.jj'] .arc-jj-x14 { left: 168px; }
+[data-role='arc.jj'] .arc-jj-x15 { left: 180px; }
+[data-role='arc.jj'] .arc-jj-x16 { left: 192px; }
+[data-role='arc.jj'] .arc-jj-x17 { left: 204px; }
+[data-role='arc.jj'] .arc-jj-x18 { left: 216px; }
+[data-role='arc.jj'] .arc-jj-x19 { left: 228px; }
+[data-role='arc.jj'] .arc-jj-x20 { left: 240px; }
+[data-role='arc.jj'] .arc-jj-x21 { left: 252px; }
+[data-role='arc.jj'] .arc-jj-x22 { left: 264px; }
+[data-role='arc.jj'] .arc-jj-x23 { left: 276px; }
+[data-role='arc.jj'] .arc-jj-x24 { left: 288px; }
+[data-role='arc.jj'] .arc-jj-x25 { left: 300px; }
+[data-role='arc.jj'] .arc-jj-x26 { left: 312px; }
+[data-role='arc.jj'] .arc-jj-x27 { left: 324px; }
+[data-role='arc.jj'] .arc-jj-x28 { left: 336px; }
+[data-role='arc.jj'] .arc-jj-x29 { left: 348px; }
+[data-role='arc.jj'] .arc-jj-x30 { left: 360px; }
+[data-role='arc.jj'] .arc-jj-x31 { left: 372px; }
+
+/* ── Graph widths for the glyph container (1–32 cells) ───────────────────── */
+
+[data-role='arc.jj'] .arc-jj-w1  { width: 12px;  }
+[data-role='arc.jj'] .arc-jj-w2  { width: 24px;  }
+[data-role='arc.jj'] .arc-jj-w3  { width: 36px;  }
+[data-role='arc.jj'] .arc-jj-w4  { width: 48px;  }
+[data-role='arc.jj'] .arc-jj-w5  { width: 60px;  }
+[data-role='arc.jj'] .arc-jj-w6  { width: 72px;  }
+[data-role='arc.jj'] .arc-jj-w7  { width: 84px;  }
+[data-role='arc.jj'] .arc-jj-w8  { width: 96px;  }
+[data-role='arc.jj'] .arc-jj-w9  { width: 108px; }
+[data-role='arc.jj'] .arc-jj-w10 { width: 120px; }
+[data-role='arc.jj'] .arc-jj-w11 { width: 132px; }
+[data-role='arc.jj'] .arc-jj-w12 { width: 144px; }
+[data-role='arc.jj'] .arc-jj-w13 { width: 156px; }
+[data-role='arc.jj'] .arc-jj-w14 { width: 168px; }
+[data-role='arc.jj'] .arc-jj-w15 { width: 180px; }
+[data-role='arc.jj'] .arc-jj-w16 { width: 192px; }
+[data-role='arc.jj'] .arc-jj-w17 { width: 204px; }
+[data-role='arc.jj'] .arc-jj-w18 { width: 216px; }
+[data-role='arc.jj'] .arc-jj-w19 { width: 228px; }
+[data-role='arc.jj'] .arc-jj-w20 { width: 240px; }
+[data-role='arc.jj'] .arc-jj-w21 { width: 252px; }
+[data-role='arc.jj'] .arc-jj-w22 { width: 264px; }
+[data-role='arc.jj'] .arc-jj-w23 { width: 276px; }
+[data-role='arc.jj'] .arc-jj-w24 { width: 288px; }
+[data-role='arc.jj'] .arc-jj-w25 { width: 300px; }
+[data-role='arc.jj'] .arc-jj-w26 { width: 312px; }
+[data-role='arc.jj'] .arc-jj-w27 { width: 324px; }
+[data-role='arc.jj'] .arc-jj-w28 { width: 336px; }
+[data-role='arc.jj'] .arc-jj-w29 { width: 348px; }
+[data-role='arc.jj'] .arc-jj-w30 { width: 360px; }
+[data-role='arc.jj'] .arc-jj-w31 { width: 372px; }
+[data-role='arc.jj'] .arc-jj-w32 { width: 384px; }

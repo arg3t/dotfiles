@@ -36,27 +36,19 @@ let
         append = true;
       };
 
-      plugins = [
-        {
-          name = "powerlevel10k";
-          src = "${pkgs.zsh-powerlevel10k}/share/zsh-powerlevel10k";
-          file = "powerlevel10k.zsh-theme";
+      plugins =
+        lib.optional pkgs.stdenv.hostPlatform.isDarwin {
+          name = "fzf-tab";
+          src = "${pkgs.zsh-fzf-tab}/share/fzf-tab";
+          file = "fzf-tab.plugin.zsh";
         }
-      ]
-      ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin {
-        name = "fzf-tab";
-        src = "${pkgs.zsh-fzf-tab}/share/fzf-tab";
-        file = "fzf-tab.plugin.zsh";
-      }
-      ++ [
-        {
-          name = "zsh-completions";
-          src = "${pkgs.zsh-completions}/share/zsh/site-functions";
-        }
-      ];
+        ++ [
+          {
+            name = "zsh-completions";
+            src = "${pkgs.zsh-completions}/share/zsh/site-functions";
+          }
+        ];
 
-      # p10k instant prompt must run before anything that prints (mkOrder 500
-      # puts it at the very top of .zshrc); personal config loads last.
       initContent = lib.mkMerge [
         # startup profiling: per-segment checkpoints -> $XDG_CACHE_HOME/zsh-startup.log
         (lib.mkOrder 490 ''
@@ -81,11 +73,6 @@ let
           }
           autoload -Uz add-zsh-hook
           add-zsh-hook precmd _zt_flush
-        '')
-        (lib.mkOrder 500 ''
-          if [[ -r "''${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-''${(%):-%n}.zsh" ]]; then
-            source "''${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-''${(%):-%n}.zsh"
-          fi
         '')
         ''
           [[ -f ${config.xdg.configHome}/zsh/rc.zsh ]] && source ${config.xdg.configHome}/zsh/rc.zsh
@@ -121,6 +108,8 @@ let
       config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.dots/.config/zsh/cmds";
     xdg.configFile."zsh/p10k.zsh".source =
       config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.dots/.config/zsh/p10k.zsh";
+    xdg.configFile."starship.toml".source =
+      config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.dots/.config/starship.toml";
     xdg.configFile."zsh/bm-dirs".source =
       config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.dots/.config/zsh/bm-dirs";
     xdg.configFile."zsh/completions".source =
@@ -132,7 +121,7 @@ let
       our.lolcrab
     ];
 
-    programs.starship.enable = false;
+    programs.starship.enable = true;
 
     programs.direnv = {
       enable = true;

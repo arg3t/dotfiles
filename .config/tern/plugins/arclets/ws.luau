@@ -5,6 +5,9 @@
 -- see LICENSE.kai).
 local V = require("./ws_view")
 local M = V.M
+local vcs = require("./vcs")
+local prs = require("./prs")
+local tickets = require("./tickets")
 
 local W = {}
 
@@ -20,6 +23,9 @@ local hooks = {
 local filter = nil -- the filter text, or nil
 local moving = nil -- { kind = "ws"|"tab", id, name, host?, ws? } while placing a row
 local git = {} -- folder -> { at, inflight, branch }
+local probes = {} -- "<host>|<folder>" -> { at, inflight, info }: what vcs.probe found there
+local PROBE_MS = 30000
+local known = {} -- session id -> its row in the last model (filtered or not), for the menus
 local lastState = {} -- pane -> state at the last model
 local unseen = {} -- pane -> "done" | "failed": finished while you were elsewhere
 do
@@ -128,7 +134,8 @@ local function refreshGit(folder)
 		local ok = pcall(function()
 			cx.git:repo(folder):next(function(repo)
 				e.inflight = false
-				local branch = repo and (repo.branch or (repo.head and repo.head:sub(1, 8))) or nil
+				-- A detached head (a jj checkout's usual state) names no branch; the tab shows its folder.
+				local branch = repo and repo.branch or nil
 				if branch ~= e.branch then e.branch = branch; hooks.redraw() end
 			end)
 		end)
@@ -139,6 +146,41 @@ end
 local function hostLabel(h)
 	if not h or h.kind ~= "remote" then return nil end
 	return h.name:match("^arclet_([a-z0-9-]+)%.ssh$") or h.name
+end
+
+-- The SSH alias of a session's machine, or nil for this Mac (vcs.luau and remote.luau take it).
+local function sshOf(h)
+	return if h and h.kind == "remote" then h.name else nil
+end
+
+-- What the folder holds, from the cache; a stale entry starts a probe that redraws.
+local function probeOf(alias, folder, force)
+	local key = (alias or "") .. "|" .. folder
+	local e = probes[key]
+	if e and (e.inflight or (not force and tern.now() - e.at < PROBE_MS)) then return e.info end
+	e = e or {}
+	e.inflight, e.at = true, tern.now()
+	probes[key] = e
+	vcs.probe(alias, folder, function(info)
+		e.inflight, e.at = false, tern.now()
+		if info then
+			local before = tern.json.encode(e.info or false)
+			e.info = info
+			if tern.json.encode(info) ~= before then hooks.redraw() end
+		end
+	end)
+	return e.info
+end
+
+function W.refreshAll()
+	for _, e in probes do e.at = 0 end
+	prs.refresh()
+end
+
+function W.agentFor(alias)
+	local all = records("agents")
+	local cmd = all[alias or "local"]
+	return if type(cmd) == "string" and cmd ~= "" then cmd else "omp"
 end
 
 -- Session ids in your order; new ones last, in Tern's order.
@@ -183,6 +225,8 @@ function W.model(cx)
 	end
 
 	local open = records("open")
+	local ice = records("icebox")
+	known = {}
 	local byId, waitingList, failedList, doneList = {}, {}, {}, {}
 	W.waiting = 0
 	local q = filter and filter:lower()
@@ -249,6 +293,22 @@ function W.model(cx)
 			end
 		end
 		ws.folder = folder or HOME
+		-- What the session works on: its folder's jj workspace or git checkout, on its machine.
+		local info = folder and probeOf(sshOf(h), folder)
+		if info and info.vcs ~= "none" then
+			ws.vcs, ws.root, ws.workspace, ws.secondary = info.vcs, info.root, info.workspace, info.secondary
+			ws.change, ws.desc, ws.dirty, ws.conflict = info.change, info.desc, info.dirty, info.conflict
+			ws.changes, ws.ahead, ws.behind = info.changes, info.ahead, info.behind
+			local heads = if info.vcs == "jj" then info.bookmarks else (if info.branch then { info.branch } else {})
+			ws.bookmark = heads[1]
+			ws.pr = prs.find(info.repos, heads)
+			local key = tickets.keyOf(ws.bookmark, ws.workspace, s.name, info.desc, info.headDesc)
+			if key then
+				local t = tickets.get(key)
+				ws.ticket = if t then t else { key = key, url = tickets.guessUrl(key), pending = t == nil }
+			end
+		end
+		ws.iced = ice[tostring(s.id)] == true
 		local stored = open[tostring(s.id)]
 		ws.open = stored ~= false
 		-- Filtering: a session matches by its name or folder, or keeps only its matching tabs.
@@ -265,6 +325,7 @@ function W.model(cx)
 			ws.open = true
 		end
 		for _, t in ws.tabs do t.hit = nil end
+		known[s.id] = ws
 		if keep then byId[s.id] = ws end
 	end
 
@@ -289,21 +350,32 @@ function W.model(cx)
 	for _, list in { waitingList, failedList, doneList } do
 		for _, x in list do table.insert(attention, x) end
 	end
-	local sessions = {}
+	-- Your order, the Ice Box last; hidden while the Ice Box is closed, unless shown now.
+	local sessions, iced = {}, {}
 	order = {}
+	local showIce = tern.kv.get("show-icebox") == true
 	for _, id in sessionOrder(cx) do
-		if byId[id] then
-			table.insert(sessions, byId[id])
-			table.insert(order, id)
+		local ws = byId[id]
+		if ws and ws.iced then
+			if showIce or ws.current then table.insert(iced, ws) end
+		elseif ws then
+			table.insert(sessions, ws)
 		end
 	end
-	return { sessions = sessions, filter = filter, moving = moving }
+	for _, ws in iced do table.insert(sessions, ws) end
+	for _, ws in sessions do table.insert(order, ws.id) end
+	local icedCount = 0
+	for _, ws in byId do if ws.iced then icedCount += 1 end end
+	return { sessions = sessions, filter = filter, moving = moving, showIce = showIce, iced = icedCount,
+		jira = tickets.jiraSite() ~= nil }
 end
 
 -- Navigation ---------------------------------------------------------------------------------
 
+-- A row can outlive its session for a frame (closed here or on another device); a click on it
+-- then does nothing, and the next draw drops the row.
 local function showSession(cx, id)
-	if id and cx.sessions:current().id ~= id then cx.sessions:switch(id) end
+	if id and cx.sessions:current().id ~= id then pcall(cx.sessions.switch, cx.sessions, id) end
 end
 
 local function reveal(cx, ws, pane)
@@ -525,6 +597,149 @@ local function reveal_in_finder(path)
 	pcall(tern.process.run, { "/usr/bin/open", path }, { timeout_ms = 10000 }, function() end)
 end
 
+-- Closes session `ws`. Closing the shown session leaves the window drawing it until you switch,
+-- so switch to another session on its host first and close it in a later frame.
+local function closeSession(cx, ws)
+	local cur = cx.sessions:current()
+	if cur.id == ws then
+		for _, s in cx.sessions:list() do
+			if s.id ~= ws and s.host == cur.host then
+				cx.sessions:switch(s.id)
+				break
+			end
+		end
+	end
+	tern.timer(200, function(c)
+		if c then
+			local ok, err = pcall(function() c.sessions:close(ws) end)
+			if not ok then hooks.report(c, err) end
+			hooks.redraw()
+		end
+	end)
+end
+
+local function openUrl(url)
+	if url then pcall(tern.process.run, { "/usr/bin/open", url }, { timeout_ms = 10000 }, function() end) end
+end
+
+local function aliasOf(cx, hostId)
+	for _, h in cx.hosts:list() do
+		if h.id == hostId then return sshOf(h) end
+	end
+	return nil
+end
+
+-- jj workspaces --------------------------------------------------------------------------------
+
+local TICKET_PROMPT = "Please read ticket %s%s to understand your task and ask any questions you have before we start."
+
+-- Opens a session for a new workspace on its host, then starts the host's agent on the ticket.
+local function openWorkspace(cx, hostId, name, path, ticket)
+	if cx.hosts:current().id ~= hostId then cx.hosts:switch(hostId) end
+	-- Switching hosts lands in a later frame; create the session once it has.
+	tern.timer(250, function(c)
+		if not c then return end
+		local ok, err = pcall(function()
+			if c.hosts:current().id ~= hostId then error("could not switch to the workspace's host") end
+			local s = c.sessions:create({ name = name, cwd = path })
+			-- A session made on a remote host is not always shown at once.
+			if s and c.sessions:current().id ~= s.id then c.sessions:switch(s.id) end
+		end)
+		if not ok then return hooks.report(c, err) end
+		if not ticket then return hooks.redraw() end
+		local alias = aliasOf(c, hostId)
+		tern.timer(400, function(c2)
+			if not c2 then return end
+			local t = tickets.get(ticket)
+			local url = t and t.url or tickets.guessUrl(ticket)
+			local ok2, err2 = pcall(function()
+				c2.agents:start({ prompt = string.format(TICKET_PROMPT, ticket, if url then " (" .. url .. ")" else ""),
+					cwd = path, command = W.agentFor(alias) })
+			end)
+			if not ok2 then hooks.report(c2, err2) end
+			hooks.redraw()
+		end)
+	end)
+end
+
+-- Creates workspace `name` (or the ticket's) in the jj repo of session `ws`, opens a session in
+-- it, and starts an agent on the ticket when there is one. cb(ok, message).
+function W.createWorkspace(cx, ws, input, cb)
+	cb = cb or function() end
+	local row = known[ws]
+	if not row or row.vcs ~= "jj" then return cb(false, "that session's folder is not a jj repository") end
+	local text = (input or ""):match("^%s*(.-)%s*$")
+	local ticket = tickets.keyOf(text)
+	local name = if ticket and text:upper() == ticket then ticket:lower() else (text:gsub("%s+", "-"))
+	if name == "" or not name:match(vcs.NAME) then return cb(false, "use letters, digits, '.', '_' and '-' for the name") end
+	local hostId = row.hostId or cx.hosts:current().id
+	local alias = aliasOf(cx, hostId)
+	vcs.addWorkspace(alias, row.root, name, "trunk()", function(path, err, c)
+		if not path then
+			if c then c:toast("error", "Could not create workspace " .. name, err) end
+			return cb(false, err)
+		end
+		if c then
+			c:toast("success", "Workspace " .. name .. " is ready", path)
+			openWorkspace(c, hostId, if ticket then ticket else name, path, ticket)
+		end
+		cb(true, path)
+	end)
+end
+
+local function newWorkspace(cx, ws)
+	ask(cx, { placeholder = "Workspace name, or a ticket such as ENG-123", icon = "branch", action = "create" },
+		function(c, v) W.createWorkspace(c, ws, v) end)
+end
+
+local function deleteWorkspace(cx, ws)
+	local row = known[ws]
+	if not (row and row.secondary and row.workspace and row.root) then return end
+	confirm(cx, "Delete jj workspace " .. row.workspace .. " and its folder " .. row.root .. "?", "Delete workspace", function(c)
+		vcs.removeWorkspace(aliasOf(c, row.hostId or c.hosts:current().id), row.root, row.workspace, function(ok, err, c2)
+			if not c2 then return end
+			if not ok then return c2:toast("error", "Kept workspace " .. row.workspace, err) end
+			c2:toast("success", "Deleted workspace " .. row.workspace)
+			closeSession(c2, ws)
+			hooks.redraw()
+		end)
+	end)
+end
+
+local function setAgent(cx, ws)
+	local row = known[ws]
+	local hostId = row and row.hostId or cx.hosts:current().id
+	local alias = aliasOf(cx, hostId)
+	ask(cx, { value = W.agentFor(alias), placeholder = "Agent command for tickets on " .. (alias or "this Mac") .. " (omp, claude, …)",
+		icon = "sparkle", action = "save" }, function(_, v)
+		local all = records("agents")
+		all[alias or "local"] = if v:match("%S") then v:match("^%s*(.-)%s*$") else nil
+		tern.kv.set("agents", all)
+	end)
+end
+
+function W.row(ws) return known[ws] end
+
+-- The current session's row, or the first whose name is `name`.
+function W.findRow(cx, name)
+	if name and name ~= "" then
+		for _, row in known do
+			if row.name == name then return row end
+		end
+		return nil
+	end
+	return known[cx.sessions:current().id]
+end
+
+function W.sessionNames()
+	local out = {}
+	for _, row in known do
+		if row.vcs == "jj" then table.insert(out, row.name) end
+	end
+	table.sort(out)
+	return out
+end
+
 -- Actions ------------------------------------------------------------------------------------
 
 local function targetOf(node)
@@ -539,6 +754,9 @@ local function menu(cx, label, node)
 	elseif label == M.expandAll then return setAll(cx, true)
 	elseif label == M.collapseAll then return setAll(cx, false)
 	elseif label == M.filter then return W.action(cx, "filter", nil)
+	elseif label == M.refresh then return W.refreshAll()
+	elseif label == M.connectJira then return tickets.setupJira(cx)
+	elseif label == M.connectLinear then return tickets.setupLinear(cx)
 	end
 	-- Tab
 	if tab and V.TAB[label] then
@@ -570,7 +788,17 @@ local function menu(cx, label, node)
 	-- Session
 	local s = ws and sessionInfo(cx, ws)
 	if not s then return end
+	local row = known[ws]
 	if label == M.switch then showSession(cx, ws)
+	elseif label == M.openPR then openUrl(row and row.pr and row.pr.url)
+	elseif label == M.openTicket then openUrl(row and row.ticket and row.ticket.url)
+	elseif label == M.ice or label == M.unice then
+		local all = records("icebox")
+		all[tostring(ws)] = if label == M.ice then true else nil
+		tern.kv.set("icebox", all)
+	elseif label == M.newWorkspace then newWorkspace(cx, ws)
+	elseif label == M.deleteWorkspace then deleteWorkspace(cx, ws)
+	elseif label == M.setAgent then setAgent(cx, ws)
 	elseif label == M.newTab then
 		showSession(cx, ws)
 		cx.layout:new_tab({ cwd = sessionFolder(cx, ws) })
@@ -592,7 +820,7 @@ local function menu(cx, label, node)
 		for _, x in cx.session:sessions() do all[tostring(x.id)] = x.id == ws end
 		tern.kv.set("open", all)
 	elseif label == M.close then
-		confirm(cx, "Close session " .. s.name .. " and all its programs?", "Close session", function(c) c.sessions:close(ws) end)
+		confirm(cx, "Close session " .. s.name .. " and all its programs?", "Close session", function(c) closeSession(c, ws) end)
 	end
 end
 
@@ -634,6 +862,8 @@ function W.action(cx, act, value, label, node)
 				filter = if t ~= "" then t else nil
 			end)
 	elseif act == "clearfilter" then filter = nil
+	elseif act == "refresh" then W.refreshAll()
+	elseif act == "icebox" then tern.kv.set("show-icebox", tern.kv.get("show-icebox") ~= true)
 	elseif V.LABELS[label] then
 		local ok, err = pcall(menu, cx, label, node)
 		if not ok then hooks.report(cx, err) end
@@ -646,6 +876,8 @@ end
 
 function W.init(h)
 	hooks = h
+	tickets.init({ redraw = function() h.redraw() end })
+	prs.init({ redraw = function() h.redraw() end })
 end
 
 W.leaves = leaves

@@ -1,0 +1,8 @@
+schema = 1
+id = "arclets"
+name = "Arclets"
+version = "0.6.0"
+description = "A sidebar with your Tern sessions (jj workspaces, pull requests, Jira and Linear tickets, agent status; reorder, move and park sessions) and your Arclets (create from profiles, start, stop, add as Tern hosts). Works on this Mac and on remote hosts. Parts follow Kai (github.com/Yupmoh/tern-plugins, MIT) and Overseer (github.com/mmnavarr/overseer, MIT)."
+icon = "sidebar"
+window = "window.luau"
+styles = ["styles/base.css", "styles/workspaces.css", "styles/arclets.css", "styles/icons.css", "styles/jj.css", "styles/tickets.css", "styles/github.css"]

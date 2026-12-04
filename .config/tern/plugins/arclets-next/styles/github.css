@@ -1,0 +1,81 @@
+/* GitHub section: two-line PR rows (title on line 1, metadata on line 2).
+   arc.gh.row   = outer clickable column
+   arc.gh.meta  = line-2 metadata row
+   arc.gh.source = group header (single line, small, muted)
+*/
+
+/* ── Row (outer column) ───────────────────────────────────────────────────── */
+
+[data-role='arc.gh.row'] {
+  gap: 1px;
+  padding: 5px 6px 4px;
+  border-radius: 7px;
+  min-width: 0;
+  cursor: pointer;
+  overflow: hidden;  /* clip any content that reaches past the sidebar edge */
+}
+[data-role='arc.gh.row']:hover {
+  background: color-mix(in srgb, var(--t1) 6%, transparent);
+}
+/* Line-1 row: clip at the row boundary so quick buttons can't extend past the sidebar. */
+[data-role='arc.gh.row'] > .sf-row:first-child {
+  overflow: hidden;
+}
+/* Title must not overflow its flex cell on line 1. */
+[data-role='arc.gh.row'] .sf-text {
+  min-width: 0;
+}
+/* Thin separation between consecutive rows so two-line rows read as one item. */
+[data-role='arc.gh.row'] + [data-role='arc.gh.row'] {
+  margin-top: 2px;
+}
+/* Reveal arc.btn quick-action icons when the row is hovered
+   (base.css already defines the hide/show animation for arc.row/arc.tab;
+   we extend it to arc.gh.row here). */
+[data-role='arc.gh.row']:hover [data-role='arc.btn'] {
+  width: 16px;
+  margin-left: 0;
+  opacity: 1;
+}
+
+
+/* ── Line 2: metadata ─────────────────────────────────────────────────────── */
+
+[data-role='arc.gh.meta'] {
+  align-items: center;
+  gap: 5px;
+  /* Indent under the leading icon (~15px icon + ~6px gap). */
+  padding-left: 21px;
+  min-width: 0;
+  overflow: hidden;   /* clip labels that don't fit without reflowing line 1 */
+  max-height: 20px;  /* single line only */
+}
+/* All meta items hold their size; labels at the end can be clipped by overflow. */
+[data-role='arc.gh.meta'] > * {
+  flex-shrink: 0;
+}
+/* Re-enable shrink for the last few children (labels) so they drop gracefully. */
+[data-role='arc.gh.meta'] > .sf-badge:last-child,
+[data-role='arc.gh.meta'] > .sf-badge:nth-last-child(2) {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* ── Group header ─────────────────────────────────────────────────────────── */
+
+[data-role='arc.gh.source'] {
+  padding: 6px 6px 2px;
+  font-size: 0.78em;
+  color: var(--t3);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* ── Note rows ────────────────────────────────────────────────────────────── */
+
+[data-role='arc.note'] {
+  padding: 2px 6px 4px;
+  color: var(--t3);
+  font-size: 0.9em;
+}

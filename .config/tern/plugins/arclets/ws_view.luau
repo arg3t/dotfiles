@@ -1,8 +1,9 @@
 --!nonstrict
 -- Pure render of the Workspaces section: model (from ws.luau) -> Tern-native nodes. Each
--- session is a card with its tabs. Node keys carry the ids menus act on: ".w<session>",
--- ".t<tab>". Colors: working yellow (warning), blocked (waiting for you, or failed) red
--- (error), finished while you were away green (success).
+-- session is a card: a status dot, its name, marks for changes and conflicts, its ticket and pull
+-- request, a line with its bookmark or branch, and its tabs. Node keys carry the ids menus act
+-- on: ".w<session>", ".t<tab>". The row design follows Overseer (github.com/mmnavarr/overseer,
+-- MIT, see LICENSE.overseer).
 local ui = tern.ui
 local V = {}
 
@@ -14,6 +15,10 @@ local M = {
 	collapseOthers = "Collapse Others", close = "Close",
 	goTab = "Go to Tab", newPaneRight = "New Pane Right", newPaneDown = "New Pane Down",
 	even = "Even Out Panes", toSession = "Move to Session…",
+	openPR = "Open Pull Request", openTicket = "Open Ticket",
+	ice = "Add to Ice Box", unice = "Remove from Ice Box",
+	newWorkspace = "New Workspace…", deleteWorkspace = "Delete Workspace…", setAgent = "Set Agent for This Host…",
+	refresh = "Refresh", connectJira = "Connect Jira…", connectLinear = "Connect Linear…",
 }
 V.M = M
 
@@ -26,17 +31,88 @@ V.TAB = set({ M.goTab, M.rename, M.newPaneRight, M.newPaneDown, M.even, M.up, M.
 V.LABELS = {}
 for _, label in M do V.LABELS[label] = true end
 
--- A state's tone: what colors a tab's row and a session card's edge.
-local TONE = { waiting = "error", failed = "error", working = "warning", running = "warning", done = "success" }
-V.TONE = TONE
-
 local function sessionMenu(ws)
 	local menu = {}
 	if not ws.current then table.insert(menu, M.switch) end
-	for _, x in { M.newTab, M.rename, M.up, M.down, M.top, M.move, if ws.locked then M.unlock else M.lock,
-		M.copyPath, M.finder, M.collapseOthers } do table.insert(menu, x) end
+	if ws.pr then table.insert(menu, M.openPR) end
+	if ws.ticket and ws.ticket.url then table.insert(menu, M.openTicket) end
+	for _, x in { M.newTab, M.rename } do table.insert(menu, x) end
+	if ws.vcs == "jj" then table.insert(menu, M.newWorkspace) end
+	table.insert(menu, if ws.iced then M.unice else M.ice)
+	for _, x in { M.up, M.down, M.top, M.move, if ws.locked then M.unlock else M.lock,
+		M.copyPath, M.finder, M.collapseOthers, M.setAgent } do table.insert(menu, x) end
+	if ws.secondary and ws.workspace and not ws.locked then table.insert(menu, M.deleteWorkspace) end
 	if not ws.locked then table.insert(menu, M.close) end
 	return menu
+end
+
+local function plural(n, word)
+	return tostring(n) .. " " .. word .. (if n == 1 then "" else "s")
+end
+
+local PR_LABEL = { draft = "Draft", open = "Open", merged = "Merged", closed = "Closed" }
+local PR_ROLE = { draft = "arc.prDraft", open = "arc.prOpen", merged = "arc.prMerged", closed = "arc.prClosed" }
+
+local function prSummary(pr)
+	return "#" .. pr.number .. " " .. (pr.title or "") .. " · " .. (PR_LABEL[pr.state] or pr.state)
+end
+
+local function ticketSummary(t)
+	local parts = { t.key }
+	if t.status then table.insert(parts, t.status) end
+	local line = table.concat(parts, " · ")
+	return if t.title then line .. " — " .. t.title else line
+end
+
+-- The card's hover text: everything the row leaves out; lines with nothing to say are omitted.
+local function details(ws)
+	local lines = {}
+	local function add(s) if s and s ~= "" then table.insert(lines, s) end end
+	add(ws.bookmark)
+	add(if ws.host then ws.root .. " @" .. ws.host else ws.root)
+	if ws.secondary and ws.workspace then add("jj workspace " .. ws.workspace) end
+	if ws.change then add("@ " .. ws.change .. (if ws.desc then " " .. ws.desc else " (no description)")) end
+	if ws.conflict then add("Conflicts: resolve them before you go on") end
+	local c = ws.changes or {}
+	if ws.vcs == "jj" and c.files and c.files > 0 then
+		add(plural(c.files, "file") .. " changed, +" .. (c.added or 0) .. " −" .. (c.deleted or 0) .. " (at your last jj command)")
+	elseif ws.vcs == "git" and ws.dirty then
+		local kinds = {}
+		if c.edited then table.insert(kinds, "edited") end
+		if c.untracked then table.insert(kinds, "new files") end
+		add("Uncommitted: " .. table.concat(kinds, ", "))
+	end
+	if ws.ahead and ws.behind and (ws.ahead > 0 or ws.behind > 0) then
+		add(ws.ahead .. " ahead, " .. ws.behind .. " behind")
+	end
+	if ws.pr then add(prSummary(ws.pr)) end
+	if ws.ticket and not ws.ticket.pending then add(ticketSummary(ws.ticket)) end
+	return table.concat(lines, "\n")
+end
+
+-- The session's dot: an agent waiting for you, a failure, work under way, done while you were
+-- away, open, or no tabs.
+local DOT = { waiting = "arc.dotWaiting", failed = "arc.dotFailed", working = "arc.dotWorking", running = "arc.dotWorking",
+	done = "arc.dotDone" }
+local DOT_TITLE = { waiting = "Waiting for you", failed = "A command failed", working = "Working", running = "Running",
+	done = "Finished while you were away" }
+
+local function links(ws)
+	local out = {}
+	local t = ws.ticket
+	if t and t.url then
+		table.insert(out, ui.el("button", { key = "ticket", role = if t.source == "linear" then "arc.linear" else "arc.jira",
+			href = t.url, title = if t.pending then t.key else ticketSummary(t), aria = "Ticket " .. t.key, actions = { click = "open" } }))
+	elseif t then
+		table.insert(out, ui.node("badge", { key = "ticket", text = t.key, tone = "muted",
+			title = "Connect Jira or Linear (header menu) to link " .. t.key }))
+	end
+	local pr = ws.pr
+	if pr then
+		table.insert(out, ui.el("button", { key = "pr", role = PR_ROLE[pr.state] or "arc.prOpen", href = pr.url,
+			title = prSummary(pr), aria = "Pull request " .. pr.number, actions = { click = "open" } }))
+	end
+	return out
 end
 
 local function tabMenu(tab)
@@ -46,20 +122,9 @@ local function tabMenu(tab)
 	return menu
 end
 
--- The state at a tab row's right edge.
-local function indicator(state)
-	if state == "waiting" then
-		return ui.node("icon", { key = "st", name = "bell", tone = "error", title = "Waiting for you" })
-	elseif state == "failed" then
-		return ui.node("icon", { key = "st", name = "x-circle", tone = "error", title = "Failed while you were away" })
-	elseif state == "done" then
-		return ui.node("icon", { key = "st", name = "check", tone = "success", title = "Finished while you were away" })
-	elseif state == "working" or state == "running" then
-		return ui.node("spinner", { key = "st", style = "dots", tone = "warning",
-			title = if state == "working" then "Working" else "Running", aria = "Working" })
-	end
-	return nil
-end
+-- A tab's dot: an agent waiting for you, a failure, work under way, done while you were away.
+local TAB_DOT = { waiting = "arc.tabDotWaiting", failed = "arc.tabDotFailed", working = "arc.tabDotWorking",
+	running = "arc.tabDotWorking", done = "arc.tabDotDone" }
 
 local function quick(key, icon, action, title)
 	return ui.node("icon", { key = key, name = icon, role = "arc.btn", title = title, aria = title, actions = { click = action } })
@@ -75,35 +140,36 @@ local function tabRow(ws, tab)
 	if tab.where and tab.where ~= tab.name then detail = tab.where end
 	if tab.panes > 1 then detail = (if detail then detail .. " · " else "") .. tab.panes .. " panes" end
 	local children = {
+		ui.el("div", { key = "dot", role = TAB_DOT[tab.state] or "arc.tabDot", title = DOT_TITLE[tab.state] }),
 		ui.node("item", {
 			key = "i", grow = 1, label = tab.name, detail = detail,
-			icon = if tab.git then "branch" else "folder", tone = TONE[tab.state],
 			title = tab.where, actions = { click = "tab=" .. ws.id .. ":" .. tab.id, menu = tabMenu(tab) },
 		}),
 	}
-	local ind = indicator(tab.state)
-	if ind then table.insert(children, ind) end
+	if tab.state == "waiting" then
+		table.insert(children, ui.node("text", { key = "st", role = "arc.waitingLabel", text = "waiting", title = "An agent is waiting for you" }))
+	end
 	table.insert(children, quick("x", "x", "close=tab:" .. tab.id, "Close tab"))
 	table.insert(children, quick("grip", "grip", "pick=tab:" .. tab.id, "Move tab"))
 	return ui.node("row", { key = "t" .. tab.id, role = if tab.current then "arc.tabOn" else "arc.tab" }, children)
 end
 
-local function pill(key, text, tone, title)
-	return ui.node("badge", { key = key, text = text, tone = tone, title = title })
-end
-
 local function card(ws, mv)
+	local dotRole = DOT[ws.state] or (if #ws.tabs > 0 then "arc.dotOpen" else "arc.dotIdle")
 	local head = {
 		ui.node("icon", { key = "fold", name = if ws.open then "chev" else "chev-r", role = "arc.fold",
 			title = if ws.open then "Collapse" else "Expand", actions = { click = "fold=ws:" .. ws.id } }),
+		if ws.iced then ui.node("text", { key = "dot", role = "arc.iceMark", text = "🧊", title = "In the Ice Box" })
+			else ui.el("div", { key = "dot", role = dotRole, title = DOT_TITLE[ws.state] or (if #ws.tabs > 0 then "Open" else "No tabs") }),
 		ui.node("item", {
 			key = "i", grow = 1, label = { ui.span(ws.name, "strong") },
-			detail = if ws.host then "@" .. ws.host else (if ws.open then nil else #ws.tabs .. " tabs"),
-			title = ws.folder, actions = { click = "ws=" .. ws.id, menu = sessionMenu(ws) },
+			detail = if ws.vcs then nil elseif ws.host then "@" .. ws.host else (if ws.open then nil else #ws.tabs .. " tabs"),
+			title = if ws.vcs then details(ws) else ws.folder, actions = { click = "ws=" .. ws.id, menu = sessionMenu(ws) },
 		}),
 	}
-	if ws.blocked > 0 then table.insert(head, pill("blocked", ws.blocked .. " blocked", "error", "Waiting for you or failed")) end
-	if ws.working > 0 then table.insert(head, pill("working", ws.working .. " working", "warning", "Agents or commands working")) end
+	if ws.dirty then table.insert(head, ui.node("text", { key = "dirty", role = "arc.dirty", text = "✱", title = "Uncommitted changes" })) end
+	if ws.conflict then table.insert(head, ui.node("badge", { key = "conflict", text = "conflicts", tone = "error", title = "Resolve the conflicts" })) end
+	for _, n in links(ws) do table.insert(head, n) end
 	if ws.locked then table.insert(head, ui.node("icon", { key = "lock", name = "lock", tone = "muted", title = "Locked" })) end
 	table.insert(head, quick("up", "chev-up", "wsup=" .. ws.id, "Move up"))
 	table.insert(head, quick("down", "chev", "wsdown=" .. ws.id, "Move down"))
@@ -111,6 +177,14 @@ local function card(ws, mv)
 	table.insert(head, quick("grip", "grip", "pick=ws:" .. ws.id, "Move session"))
 
 	local children = { ui.node("row", { key = "h", role = "arc.cardHead" }, head) }
+	if ws.vcs then
+		-- The line under the name: where the session works.
+		local spans = { ui.span(ws.bookmark or (if ws.vcs == "jj" then "no bookmark" else "detached"), "muted") }
+		if ws.change then table.insert(spans, ui.span(" · " .. ws.change, "muted")) end
+		if ws.host then table.insert(spans, ui.span(" · @" .. ws.host, "muted")) end
+		table.insert(children, ui.node("text", { key = "sub", role = "arc.cardSub", spans = spans, title = details(ws),
+			actions = { click = "ws=" .. ws.id, menu = sessionMenu(ws) } }))
+	end
 	local movingTab = mv and mv.kind == "tab"
 	if ws.open then
 		local tabs = {}
@@ -129,23 +203,29 @@ local function card(ws, mv)
 	if movingTab and mv.ws ~= ws.id and mv.host == ws.hostId then
 		table.insert(children, slot("dinto", "Move into " .. ws.name, "tab:0:" .. ws.id, "arc.slotTab"))
 	end
-	-- The card's edge takes the worst state of its tabs.
-	local tone = if ws.blocked > 0 then "error" elseif ws.working > 0 then "warning" else nil
 	return ui.node("col", {
-		key = "w" .. ws.id, role = if ws.current then "arc.cardOn" else "arc.card", tone = tone,
+		key = "w" .. ws.id, role = if ws.current then "arc.cardOn" else "arc.card",
 		mark = if mv and mv.kind == "ws" and mv.id == ws.id then "pick" else nil,
 	}, children)
 end
 
 function V.header(model)
-	return ui.node("row", { key = "header", role = "arc.header",
-		actions = { menu = { M.newSession, M.expandAll, M.collapseAll, M.filter } } }, {
+	local menu = { M.newSession, M.expandAll, M.collapseAll, M.filter, M.refresh, M.connectJira, M.connectLinear }
+	local children = {
 		ui.node("text", { key = "title", text = "WORKSPACES", tone = "muted", grow = 1 }),
 		ui.node("icon", { key = "filter", name = "search", tone = if model.filter then "accent" else "muted",
 			title = "Filter", aria = "Filter", actions = { click = "filter" } }),
-		ui.node("icon", { key = "new", name = "plus", tone = "muted", title = "New session from a folder",
-			aria = "New session", actions = { click = "newsession" } }),
-	})
+		ui.node("icon", { key = "refresh", name = "repeat", tone = "muted", title = "Refresh branches, pull requests and tickets",
+			aria = "Refresh", actions = { click = "refresh" } }),
+	}
+	if model.iced > 0 then
+		table.insert(children, ui.el("button", { key = "ice", role = if model.showIce then "arc.iceOn" else "arc.ice",
+			text = "🧊", title = (if model.showIce then "Hide" else "Show") .. " the Ice Box (" .. model.iced .. ")",
+			aria = "Ice Box", actions = { click = "icebox" } }))
+	end
+	table.insert(children, ui.node("icon", { key = "new", name = "plus", tone = "muted", title = "New session from a folder",
+		aria = "New session", actions = { click = "newsession" } }))
+	return ui.node("row", { key = "header", role = "arc.header", actions = { menu = menu } }, children)
 end
 
 function V.render(model)
